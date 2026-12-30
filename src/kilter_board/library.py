@@ -90,12 +90,19 @@ class Library:
         self.path = path
         if not path.exists():
             raise KilterError(f"There is no climb library at {path}. Get it with: ./kilter library get")
+        if not path.is_file():
+            raise KilterError(f"{path} is a folder. Give the path to the library file itself.")
         try:
             self.db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+        except sqlite3.Error as e:
+            raise KilterError(f"{path} could not be opened ({e}).") from e
+        try:
             have = {name for (name,) in self.db.execute("select name from sqlite_master where type = 'table'")}
         except sqlite3.DatabaseError as e:
+            self.close()
             raise KilterError(f"{path} is not a climb library ({e}).") from e
         if TABLES - have:
+            self.close()
             raise KilterError(f"{path} is not a Kilter climb library: it has no {', '.join(sorted(TABLES - have))}.")
         self.db.create_function("plain", 1, lambda t: plain(t or ""), deterministic=True)
         columns = {row[1] for row in self.db.execute("pragma table_info(climbs)")}
@@ -105,6 +112,10 @@ class Library:
     @classmethod
     def open(cls) -> Library:
         return cls(library_path())
+
+    def close(self) -> None:
+        """Let go of the file. Windows will not move or delete one that is open."""
+        self.db.close()
 
     def count(self) -> tuple[int, str]:
         """How many climbs, and the date of the newest one."""
@@ -367,7 +378,7 @@ def get_library() -> Path:
         download_database("kilter", str(part))
         fresh = Library(part)
         climbs, _ = fresh.count()
-        fresh.db.close()
+        fresh.close()
         if not climbs:
             raise KilterError("the file it sent has no climbs in it")
         os.replace(part, path)

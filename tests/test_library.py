@@ -141,6 +141,8 @@ def test_the_library_is_never_written_to(library):
 def test_not_a_library(data):
     with pytest.raises(KilterError, match="library get"):
         lib.Library.open()
+    with pytest.raises(KilterError, match="is a folder"):
+        lib.Library(data)
     (data / "kilter.db").write_text("hello, this is not a database at all, not even close to one")
     with pytest.raises(KilterError, match="not a climb library"):
         lib.Library.open()

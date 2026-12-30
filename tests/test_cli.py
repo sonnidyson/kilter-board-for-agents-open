@@ -57,6 +57,7 @@ def test_setup(library, run):
 
 def test_library_use(library, data, tmp_path, run):
     moved = tmp_path / "my copy.db"
+    library.close()
     (data / "kilter.db").rename(moved)
     assert "12 climbs" in run("library", "use", moved)
     assert "12 climbs" in run("status")
