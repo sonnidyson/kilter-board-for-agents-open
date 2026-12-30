@@ -1,0 +1,37 @@
+#!/bin/sh
+# Runs Kilter Board for Agents from this folder. The first run sets it up, which needs the internet; nothing is installed outside .venv.
+here=$(cd "$(dirname "$0")" && pwd) || exit 1
+venv="$here/.venv"
+ready="$venv/.kilter-ready"
+
+python_in_venv() {
+    if [ -x "$venv/bin/python" ]; then echo "$venv/bin/python"; else echo "$venv/Scripts/python.exe"; fi
+}
+
+set_up() {
+    echo "Setting up. This happens once and takes a minute." >&2
+    if command -v uv >/dev/null 2>&1; then
+        env -u VIRTUAL_ENV uv sync --project "$here" --no-dev --inexact --quiet
+        return
+    fi
+    for py in python3 python3.14 python3.13 python3.12 python3.11 python; do
+        if "$py" -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1; then
+            [ -x "$(python_in_venv)" ] || "$py" -m venv "$venv" || return 1
+            "$(python_in_venv)" -m pip install --quiet --disable-pip-version-check -e "$here"
+            return
+        fi
+    done
+    echo "This needs uv (https://docs.astral.sh/uv/) or Python 3.11 or newer (https://www.python.org/downloads/)." >&2
+    return 1
+}
+
+if [ ! -f "$ready" ] || [ "$here/pyproject.toml" -nt "$ready" ]; then
+    if ! set_up; then
+        echo "Setting up failed. If this ran in a sandbox with no internet, allow it and run the same command again." >&2
+        exit 1
+    fi
+    touch "$ready"
+fi
+
+export PYTHONPATH="$here/src${PYTHONPATH:+:$PYTHONPATH}"
+exec "$(python_in_venv)" -P -m kilter_board "$@"
